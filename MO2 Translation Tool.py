@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MO2 Translation Tool — v3.0.1-ja.8（日本語化・改造版）
+MO2 Translation Tool — v3.0.1-ja.9（日本語化・改造版）
 =====================================================
 
 Mod Organizer 2 用の Mod 翻訳プラグイン（LLM / 機械翻訳）。
@@ -211,6 +211,26 @@ def manifest_filename(mod_name):
     if len(safe) > 40:
         safe = safe[:40].rstrip(" ._-") + "_" + hashlib.md5(mod_name.encode("utf-8")).hexdigest()[:8]
     return safe + ".json"
+
+
+# 外部ツールが丸ごと作り直す出力 Mod。中に訳を書くと再生成で消えるうえ、
+# PGPatcher は自分以外のファイルがあると「Output directory has non-PGPatcher related files」で停止する。
+# (ツール名, Mod 直下にあれば出力 Mod とみなすファイル)
+GENERATED_OUTPUT_MARKERS = (
+    ("PGPatcher", ("PGPatcher_UpdateCache.bin", "ParallaxGen_Diff.json")),
+)
+
+
+def generated_output_tool(mod_path):
+    """mod_path が外部ツールの出力 Mod ならツール名、そうでなければ None。"""
+    try:
+        names = {fn.lower() for fn in os.listdir(mod_path)}
+    except OSError:
+        return None
+    for tool, markers in GENERATED_OUTPUT_MARKERS:
+        if any(mk.lower() in names for mk in markers):
+            return tool
+    return None
 
 
 def find_manifest(mod_path, mod_name):
@@ -518,7 +538,7 @@ def has_mixed_language(src, dst, target_lang):
 # Константы
 # ============================================================================
 APP_NAME = "MO2 Translation Tool"
-APP_VERSION = "3.0.1-ja.8"
+APP_VERSION = "3.0.1-ja.9"
 CONFIG_NAME = "MO2 Translation Tool.config.json"
 GLOSSARY_NAME = "MO2 Translation Tool.glossary.json"
 
@@ -4558,7 +4578,10 @@ class TranslationDialog(QtWidgets.QDialog):
             mods_root = getattr(self, "_mods_root", None)
             external = bool(mods_root) and \
                 os.path.dirname(os.path.normcase(os.path.abspath(path))) != mods_root
-            self.mods.append({"name": nm, "path": path, "active": active, "external": external,
+            generated = None if external else generated_output_tool(path)
+            # 出力 Mod は MO2 管理外の Mod と同じく、選択も書き込みもできないようにする
+            self.mods.append({"name": nm, "path": path, "active": active,
+                              "external": external or bool(generated), "generated": generated,
                               "counts": {"plugins": 0, "strings": 0,
                                          "translations": 0, "json": 0, "xml": 0, "ini": 0},
                               "selected": False, "scanned": False})
@@ -4634,6 +4657,12 @@ class TranslationDialog(QtWidgets.QDialog):
                     pass
         self._dsd_covered = frozenset(covered)
         for i, m in enumerate(mods if mods is not None else self.mods):
+            if m.get("generated"):
+                m["status"] = "none"
+                m["status_detail"] = _tx(
+                    f"Вывод {m['generated']} — пересоздаётся инструментом, перевод не записывается",
+                    f"{m['generated']} の出力 Mod。作り直すと訳が消え、ツールも停止する原因になるので対象外です")
+                continue
             if m.get("external"):
                 m["status"] = "none"
                 m["status_detail"] = _tx("Вне управления MO2 (DLC / Creation Club)",
@@ -4935,6 +4964,11 @@ class TranslationDialog(QtWidgets.QDialog):
         
         mod_name = item.text()
         mod = next((m for m in self.mods if m["name"] == mod_name), None)
+        if mod and mod.get("external"):
+            # 選択できない Mod（MO2 管理外・ツールの出力 Mod）はダブルクリックでも選ばない
+            self._log("warn", _tx(f"{mod_name}: этот мод нельзя выбрать.",
+                                  f"{mod_name}: この Mod は翻訳の対象外です。"))
+            return
         if mod:
             mod["selected"] = True
             self.mod_table.blockSignals(True)

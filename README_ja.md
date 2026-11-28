@@ -1,4 +1,4 @@
-# MO2 Translation Tool 日本語化・改造版（3.0.1-ja.8）
+# MO2 Translation Tool 日本語化・改造版（3.0.1-ja.9）
 
 Mod Organizer 2 の中で Mod を翻訳するプラグインです。LLM や機械翻訳を使います。
 [InfernoKgn さんの MO2 Translation Tool 3.0.1](https://www.nexusmods.com/skyrimspecialedition/mods/197796) をもとに、日本語 UI の追加、不具合の修正、機能の追加をしました。
@@ -78,9 +78,11 @@ Mod Organizer 2 の中で Mod を翻訳するプラグインです。LLM や機�
 - すでに翻訳先の言語（かな・漢字）を含む行は、LLM に送りません。翻訳専用モデル（PLaMo など）が日本語を英語に訳し戻してしまうのを防ぐためです。
 - 翻訳元にするのは、翻訳元の言語（英語）のファイルだけにしました。
 - DSD 出力では、本体・DLC・Creation Club のレコードを上書きしたものは出力しません（公式の日本語訳を残すため）。別の Mod の日本語 DSD がすでにある esp も翻訳しません。
+- **ツールの出力 Mod には書き込まない**：PGPatcher の出力 Mod（`PGPatcher_UpdateCache.bin` か `ParallaxGen_Diff.json` がある Mod）は、一覧で選べないようにしました（状態は「対象外」）。中に訳を書くと作り直したときに消えるうえ、PGPatcher が「Output directory has non-PGPatcher related files」で止まってしまうためです。
 - 翻訳対象が2万行を超えると、続けるか確認します。技術的な行（ID やパスなど）は最初から除外します。
 
 ### 不具合の修正
+- 選択できない Mod（本体 DLC・Creation Club など）でも、ダブルクリックすると選択されてしまう。
 - 文字列の収集で `name 'enc' is not defined` が出て止まる。
 - JSON（MCM）の訳がファイルに書き込まれない。
 - 翻訳中に MO2 が落ちる（翻訳スレッドから画面を書き換えていた）。

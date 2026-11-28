@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MO2 Translation Tool — v3.0.1-ja.9（日本語化・改造版）
+MO2 Translation Tool — v3.0.1-ja.10（日本語化・改造版）
 =====================================================
 
 Mod Organizer 2 用の Mod 翻訳プラグイン（LLM / 機械翻訳）。
@@ -538,7 +538,7 @@ def has_mixed_language(src, dst, target_lang):
 # Константы
 # ============================================================================
 APP_NAME = "MO2 Translation Tool"
-APP_VERSION = "3.0.1-ja.9"
+APP_VERSION = "3.0.1-ja.10"
 CONFIG_NAME = "MO2 Translation Tool.config.json"
 GLOSSARY_NAME = "MO2 Translation Tool.glossary.json"
 
@@ -7131,17 +7131,26 @@ class TranslationDialog(QtWidgets.QDialog):
                 manifest["written"] = {r: _file_sig(os.path.join(out_root, r))
                                        for r in manifest["files"]
                                        if os.path.exists(os.path.join(out_root, r))}
-                srcs = dict(manifest.get("sources") or {})
-                for rel_g in {(u.get("orig_path") or u.get("rel") or "") for u in self.units}:
-                    if not rel_g:
-                        continue
-                    src_rel = rel_g.split("//")[0].replace("\\", "/")
-                    if os.path.normcase(os.path.normpath(src_rel)) in written_set:
-                        continue      # その場で上書きしたファイル（config.json 等）は written 側で見る
+                # この Mod は今回まるごとスキャンし直したので、以前の記録にある元ファイルも
+                # 今の状態で記録し直す。訳す行が残っていない元ファイル（_japanese が揃っている txt、
+                # 公式レコードの上書きだけの esp など）は units に現れず、古い署名のまま
+                # 「要再翻訳」から抜けられなかった。キーは大文字小文字を区別せずにまとめる
+                # （旧版は DSD フォルダ名から小文字の esp 名を記録していた）。
+                srcs = {}
+                def _put_src(src_rel):
+                    src_rel = src_rel.split("//")[0].replace("\\", "/")
+                    key = os.path.normcase(os.path.normpath(src_rel))
+                    if not src_rel or key in written_set:
+                        return    # その場で上書きしたファイル（config.json 等）は written 側で見る
                     sig = _file_sig(os.path.join(out_root, src_rel))
                     if sig:
-                        srcs[src_rel] = sig
-                manifest["sources"] = srcs
+                        srcs[key] = (src_rel, sig)
+                for rel_g in (manifest.get("sources") or {}):
+                    _put_src(rel_g)
+                for rel_g in {(u.get("orig_path") or u.get("rel") or "") for u in self.units}:
+                    if rel_g:
+                        _put_src(rel_g)    # 後から入れる今回の units 側の表記を優先
+                manifest["sources"] = dict(srcs.values())
                 try:
                     os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
                     with open(manifest_path, "w", encoding="utf-8") as f:

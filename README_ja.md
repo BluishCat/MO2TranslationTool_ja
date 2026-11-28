@@ -1,4 +1,4 @@
-# MO2 Translation Tool 日本語化・改造版（3.0.1-ja.9）
+# MO2 Translation Tool 日本語化・改造版（3.0.1-ja.10）
 
 Mod Organizer 2 の中で Mod を翻訳するプラグインです。LLM や機械翻訳を使います。
 [InfernoKgn さんの MO2 Translation Tool 3.0.1](https://www.nexusmods.com/skyrimspecialedition/mods/197796) をもとに、日本語 UI の追加、不具合の修正、機能の追加をしました。
@@ -82,6 +82,7 @@ Mod Organizer 2 の中で Mod を翻訳するプラグインです。LLM や機�
 - 翻訳対象が2万行を超えると、続けるか確認します。技術的な行（ID やパスなど）は最初から除外します。
 
 ### 不具合の修正
+- Mod の更新後に翻訳し直しても「要再翻訳」のまま消えないことがある（更新された元ファイルに訳す行が残っていない場合や、esp 名の大文字小文字が記録と違う場合）。
 - 選択できない Mod（本体 DLC・Creation Club など）でも、ダブルクリックすると選択されてしまう。
 - 文字列の収集で `name 'enc' is not defined` が出て止まる。
 - JSON（MCM）の訳がファイルに書き込まれない。

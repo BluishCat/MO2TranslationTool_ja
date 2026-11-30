@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MO2 Translation Tool — v3.0.1-ja.11（日本語化・改造版）
+MO2 Translation Tool — v3.0.1-ja.12（日本語化・改造版）
 =====================================================
 
 Mod Organizer 2 用の Mod 翻訳プラグイン（LLM / 機械翻訳）。
@@ -542,7 +542,7 @@ def has_mixed_language(src, dst, target_lang):
 # Константы
 # ============================================================================
 APP_NAME = "MO2 Translation Tool"
-APP_VERSION = "3.0.1-ja.11"
+APP_VERSION = "3.0.1-ja.12"
 CONFIG_NAME = "MO2 Translation Tool.config.json"
 GLOSSARY_NAME = "MO2 Translation Tool.glossary.json"
 
@@ -713,10 +713,10 @@ T = {
     "translate_skse_menu": ("Файлы перевода меню SKSE (SKSE Menu Framework и др.)",
                             "SKSE menu translation files (SKSE Menu Framework etc.)"),
     "tip_skse_menu": ("Только проверенные форматы: SKSEMenuFrameworkStrings.json, BFCO NG Language.json, "
-                      "MCM Memory Translation.json, dMenu translations.txt, Skyrim Party Sheet, "
+                      "MCM Memory Translation.json, dMenu translations.txt, Skyrim Party Sheet, Input Manager, NPA, "
                       "SKSE/Plugins/*/Translations/en|english.txt.",
                       "Only verified formats: SKSEMenuFrameworkStrings.json, BFCO NG Language.json, "
-                      "MCM Memory Translation.json, dMenu translations.txt, Skyrim Party Sheet, "
+                      "MCM Memory Translation.json, dMenu translations.txt, Skyrim Party Sheet, Input Manager, NPA, "
                       "SKSE/Plugins/*/Translations/en|english.txt."),
     "translate_pex": ("Строки для показа в скриптах (.pex) — экспериментально",
                       "Display strings in scripts (.pex) — experimental"),
@@ -876,11 +876,12 @@ T_JA = {
                   "SPID・KID・FLM の設定や SKSE プラグインの設定値まで翻訳されて壊れるおそれがあります。"),
     "translate_skse_menu": "SKSE メニュー（SKSE Menu Framework など）の訳ファイルも翻訳する",
     "tip_skse_menu": ("オンにすると、メニューの文字列を独自の訳ファイルに持つ SKSE プラグインのうち、形式を確認したものだけを翻訳します。\n"
-                      "上書き型（ファイルが 1 つだけ）: SKSE Menu Framework 本体、BFCO NG、MCM Memory、dMenu、Skyrim Party Sheet。"
+                      "上書き型（ファイルが 1 つだけ）: SKSE Menu Framework 本体、BFCO NG、MCM Memory、dMenu、Skyrim Party Sheet、Input Manager。"
                       "値だけを訳し、キー・%d などの書式・アイコン文字・コメントはそのまま残します。"
                       "「元の Mod フォルダに直接書き込む」では英語版を .bak_en に退避してから上書きします。\n"
                       "言語ファイル型: SKSE/Plugins/<Mod>/Translations/en.txt・english.txt（Detailed MiniMap、Hotkey Atlas など）。"
                       "ja.txt / japanese.txt を作り、既にあれば足りないキーだけ追記します（元のファイルは .bak_ja に退避）。\n"
+                      "ひな形型: NPC Preset Applier（Translations/_template.json → Japanese.json）。\n"
                       "DLL に直接書かれた文字列は対象外です。"),
     "translate_pex": "スクリプト（.pex）の表示用の文字列も翻訳する（実験的）",
     "tip_pex": ("オンにすると、Scripts フォルダの .pex のうち、表示用の関数に直接渡される英語だけを翻訳します。\n"
@@ -2660,7 +2661,11 @@ SKSE_MENU_RULES = [
     (re.compile(r"skse/plugins/dmenu/translations\.txt"), "kv", "overwrite"),                # dMenu
     (re.compile(r"skse/plugins/translations/partysheet_en\.txt"), "kv", "overwrite"),        # Skyrim Party Sheet（DLL が _en 固定）
     (re.compile(r"skse/plugins/[^/]+/translations/(en|english)\.txt"), "kv", "langfile"),    # Detailed MiniMap / Hotkey Atlas
+    (re.compile(r"viny mods/input manager/language\.json"), "json", "overwrite"),             # Input Manager（Data/Viny Mods/ に置く）
+    (re.compile(r"skse/plugins/npa/translations/_template\.json"), "json", "template"),      # NPC Preset Applier（英語がキー → <Language>.json）
 ]
+# 状態の判定で訳ファイルを探すフォルダ（Mod 内の相対パス、小文字）
+SKSE_MENU_ROOTS = ("skse/plugins", "viny mods")
 _SKSE_LANG_NATIVE = {"ja": "日本語", "zh": "中文", "zh-CN": "简体中文", "zh-TW": "繁體中文", "ru": "Русский",
                      "de": "Deutsch", "fr": "Français", "es": "Español", "it": "Italiano", "pl": "Polski"}
 _SKSE_JSON_LINE_RE = re.compile(r'^(\s*"((?:[^"\\]|\\.)*)"\s*:\s*")((?:[^"\\]|\\.)*)("\s*,?\s*(?://.*)?)$')
@@ -2691,6 +2696,31 @@ def skse_langfile_target_name(fn, tgt="ja"):
     return new + ext
 
 
+def skse_template_target_name(tgt="ja"):
+    """template 方式（NPA）の出力名: 言語の英語名 + .json（Japanese.json）"""
+    return LANG_SUFFIX.get(tgt, tgt).capitalize() + ".json"
+
+
+def _skse_template_existing(tpl_path, tgt="ja"):
+    """template 方式: 既存の翻訳先ファイルのパスと {キー: 値}（無ければ (None, {})）"""
+    tgt_path = _find_file_ci(os.path.dirname(tpl_path), skse_template_target_name(tgt))
+    if not tgt_path:
+        return None, {}
+    try:
+        text, _e = _skse_read(tgt_path)
+    except OSError:
+        return tgt_path, {}
+    return tgt_path, {k: v for _i, k, v in skse_menu_entries(text, "json")}
+
+
+def _skse_template_todo(tpl_path, tgt="ja", src="en"):
+    """template 方式: 訳がまだ無いキー（訳す対象）の集合"""
+    _p, have = _skse_template_existing(tpl_path, tgt)
+    text, _e = _skse_read(tpl_path)
+    return {k for _i, k, _v in skse_menu_entries(text, "json")
+            if not k.startswith("_") and not (have.get(k) or "").strip() and _skse_translatable(k, tgt, src)}
+
+
 def _skse_read(path):
     with open(path, "rb") as f:
         raw = f.read()
@@ -2699,9 +2729,15 @@ def _skse_read(path):
 
 
 def _skse_split(value):
-    """値 → (前のアイコン・空白, 訳す部分, 後ろのアイコン・空白)"""
+    """値 → (前のアイコン・空白, 訳す部分, 後ろのアイコン・空白)
+    ImGui の ID（"Delay##pcDelay" の "##pcDelay" 以降）は表示されないので訳さずに後ろへ残す。"""
+    imgui_id = ""
+    k = value.find("##")
+    if k > 0:
+        value, imgui_id = value[:k], value[k:]
     m = _SKSE_AFFIX_RE.match(value)
-    return m.groups() if m else ("", value, "")
+    pre, core, post = m.groups() if m else ("", value, "")
+    return pre, core, post + imgui_id
 
 
 def _skse_translatable(value, tgt="ja", src="en"):
@@ -2764,6 +2800,18 @@ def scan_skse_menu_file(full, rel, fmt, mode, tgt="ja", src="en"):
     text, _enc = _skse_read(full)
     merge_abs = merge_rel = None
     missing = None
+    if mode == "template":
+        todo = _skse_template_todo(full, tgt, src)
+        units = []
+        for i, key, value in skse_menu_entries(text, fmt):
+            if key not in todo:
+                continue
+            pre, core, post = _skse_split(key)       # 英語の原文はキーの側にある
+            units.append({"rel": rel, "kind": "skse_kv", "src": core, "dst": None, "orig_src": core,
+                          "orig_path": rel, "abs": full, "line": i, "key": key, "raw_value": value,
+                          "affix": [pre, post], "fmt": fmt, "mode": mode,
+                          "merge_abs": None, "merge_target": None})
+        return units
     if mode == "langfile":
         merge_abs, missing = skse_menu_gap(full, tgt, src)
         if merge_abs:
@@ -2802,6 +2850,31 @@ def build_skse_menu_output(us, tgt="ja"):
     def value_of(u):
         pre, post = u.get("affix") or ["", ""]
         return pre + (u.get("dst") or u["src"]) + post
+
+    if mode == "template":
+        tgt_path, have = _skse_template_existing(u0["abs"], tgt)
+        out_rel = os.path.join(os.path.dirname(u0["rel"]), os.path.basename(tgt_path) if tgt_path
+                               else skse_template_target_name(tgt)).replace("\\", "/")
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
+            m = _SKSE_JSON_LINE_RE.match(line)
+            if not m:
+                continue
+            try:
+                key = json.loads('"' + m.group(2) + '"')
+            except ValueError:
+                continue
+            if key == "_name":
+                val = (have.get("_name") or "").strip() or _SKSE_LANG_NATIVE.get(tgt, LANG_SUFFIX.get(tgt, tgt))
+            elif key.startswith("_"):
+                continue
+            elif i in trans:
+                val = value_of(trans[i])
+            else:
+                val = have.get(key) or ""
+            lines[i] = m.group(1) + _skse_escape(val, fmt) + m.group(4)
+        body = nl.join(lines) + (nl if text.endswith(("\n", "\r")) else "")
+        return out_rel, body, enc, ("merge" if tgt_path else False)
 
     if mode == "langfile" and u0.get("merge_abs"):
         base, enc = _skse_read(u0["merge_abs"])
@@ -2848,11 +2921,14 @@ def skse_menu_status(mod_path, tgt="ja", src="en", written=None):
     written = written or set()
     if src != "en":
         return todo, ja
-    sk = _find_file_ci(mod_path, "skse")
-    pl = _find_file_ci(sk, "plugins") if sk else None
-    if not pl or not os.path.isdir(pl):
-        return todo, ja
-    for dp, _dirs, fs in os.walk(pl):
+    roots = []
+    for r in SKSE_MENU_ROOTS:
+        d = mod_path
+        for part in r.split("/"):
+            d = _find_file_ci(d, part) if d else None
+        if d and os.path.isdir(d):
+            roots.append(d)
+    for dp, _dirs, fs in (w for root in roots for w in os.walk(root)):
         for fn in fs:
             full = os.path.join(dp, fn)
             rel = os.path.relpath(full, mod_path).replace("\\", "/")
@@ -2861,6 +2937,14 @@ def skse_menu_status(mod_path, tgt="ja", src="en", written=None):
                 continue
             fmt, mode = rule
             try:
+                if mode == "template":
+                    n = len(_skse_template_todo(full, tgt, src))
+                    tgt_path, _have = _skse_template_existing(full, tgt)
+                    if n:
+                        todo.append(f"{rel}（未訳 {n}）" if tgt_path else rel)
+                    elif tgt_path:
+                        ja.append(os.path.relpath(tgt_path, mod_path).replace("\\", "/"))
+                    continue
                 if mode == "overwrite":
                     if os.path.normcase(os.path.normpath(rel)) in written:
                         continue
@@ -3124,6 +3208,8 @@ def load_json_units(path=None, text=None, rel=None):
             # 0. MCM config.json: 表示用キー以外は触らない / "$KEY" は翻訳キー参照
             if is_mcm and last_key not in MCM_TEXT_KEYS:
                 is_warn = True
+            elif is_mcm and kp.lower() == "displayname":
+                is_warn = True        # MCM の一覧に出る Mod 名（タイトル）は原文のまま
             elif is_mcm and not re.search(r"\s", node) and re.search(r"[a-z][A-Z]|_|\d", node):
                 is_warn = True        # "MuDynamicNPCReplacer" のような識別子・Mod 名
             elif node.startswith("$"):
@@ -3323,7 +3409,78 @@ def same_as_source(src_v, tgt_v, tgt_code, src_code="en"):
     return not already_in_target(tgt_v, tgt_code, src_code)
 
 
-def translation_gap(src_path, tgt_code, encoding="utf-8", include_same=True):
+_MCM_TITLE_VMAD_RE = re.compile(rb"(?i)\x07\x00modname\x02[\x00-\x03]")
+
+
+def mcm_title_keys(mod_path):
+    """MCM の Mod 名（一覧に出るタイトル）に使われる $KEY の集合（小文字）。タイトルは訳さない。
+    次の 3 か所から探す: MCM Helper の config.json の displayName、
+    esp のスクリプトプロパティ ModName（VMAD）、.pex で ModName に代入している文字列。"""
+    keys = set()
+    if not mod_path or not os.path.isdir(mod_path):
+        return keys
+    # MCM Helper
+    mcm = _find_file_ci(mod_path, "mcm")
+    cfg_dir = _find_file_ci(mcm, "config") if mcm else None
+    if cfg_dir and os.path.isdir(cfg_dir):
+        for d in os.listdir(cfg_dir):
+            cj = _find_file_ci(os.path.join(cfg_dir, d), "config.json")
+            for cand in ([cj + ".bak_en"] if cj and os.path.exists(cj + ".bak_en") else []) + ([cj] if cj else []):
+                try:
+                    with open(cand, encoding="utf-8-sig") as f:
+                        dn = json.load(f).get("displayName")
+                    if isinstance(dn, str) and dn.startswith("$"):
+                        keys.add(dn.strip().lower())
+                except Exception:
+                    pass
+    try:
+        names = os.listdir(mod_path)
+    except OSError:
+        names = []
+    # esp の VMAD: プロパティ名 "ModName"（wstring）→ 型 2（文字列）→ 状態 → 値（wstring）
+    for fn in names:
+        if not fn.lower().endswith((".esp", ".esm", ".esl")):
+            continue
+        try:
+            with open(os.path.join(mod_path, fn), "rb") as f, \
+                    mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+                for m in _MCM_TITLE_VMAD_RE.finditer(mm):
+                    p = m.end()
+                    n = struct.unpack_from("<H", mm, p)[0]
+                    v = bytes(mm[p + 2:p + 2 + n]).decode("utf-8", "replace").strip()
+                    if v.startswith("$"):
+                        keys.add(v.lower())
+        except (OSError, ValueError, struct.error):
+            pass
+    # .pex: propset ModName self "$KEY" / assign ::ModName_var "$KEY"
+    sdir = _find_file_ci(mod_path, "scripts")
+    if sdir and os.path.isdir(sdir):
+        for fn in os.listdir(sdir):
+            if not fn.lower().endswith(".pex"):
+                continue
+            try:
+                with open(os.path.join(sdir, fn), "rb") as f:
+                    data = f.read()
+                if b"modname" not in data.lower():
+                    continue
+                pex = pex_parse(data)
+            except Exception:
+                continue
+            for code in pex["functions"]:
+                for op, args in code:
+                    val = None
+                    if op == 29 and len(args) >= 3 and _pex_name(pex, args[0]) == "modname":
+                        val = args[2]
+                    elif op == _PEX_OP_ASSIGN and len(args) >= 2 and _pex_name(pex, args[0]) == "::modname_var":
+                        val = args[1]
+                    if val is not None and val[0] == 2:
+                        s = _pex_name(pex, val)
+                        if s.startswith("$"):
+                            keys.add(s.strip())
+    return keys
+
+
+def translation_gap(src_path, tgt_code, encoding="utf-8", include_same=True, skip_keys=None):
     """英語の訳ファイル src_path と、同じフォルダの翻訳先ファイルを比べる。
     → (翻訳先ファイルのパス or None, 翻訳先の本文, 訳すべきキーの集合)
     訳すべきキー = 翻訳先にないキー ＋（include_same なら）値が英語のまま残っているキー。
@@ -3341,8 +3498,13 @@ def translation_gap(src_path, tgt_code, encoding="utf-8", include_same=True):
     tgt_keys = translation_keys(tgt_text)
     missing = {k for k, v in src_keys.items() if v and k not in tgt_keys}
     if include_same:
-        missing |= {k for k, v in src_keys.items()
-                    if k in tgt_keys and same_as_source(v, tgt_keys[k], tgt_code)}
+        same = {k for k, v in src_keys.items()
+                if k in tgt_keys and same_as_source(v, tgt_keys[k], tgt_code)}
+        if same:
+            # Mod 名（MCM のタイトル）は英語のままが正しいので数えない（調べるのは英語のままの行があるときだけ）
+            if skip_keys is None:
+                skip_keys = mcm_title_keys(os.path.dirname(os.path.dirname(os.path.dirname(src_path))))
+            missing |= same - set(skip_keys)
     return tgt_path, tgt_text, missing
 
 
@@ -5793,6 +5955,15 @@ class TranslationDialog(QtWidgets.QDialog):
         except Exception as e:
             self.q.put(("log", "warn", f"[{mod['name']}] merge: {e}"))
             return units
+        # MCM の Mod 名（タイトル）に使われるキーは訳さない（英語のまま書き出す）
+        try:
+            titles = mcm_title_keys(mod["path"]) if any(u.get("kind") == "swf_line" for u in merged) else set()
+        except Exception:
+            titles = set()
+        for u in merged:
+            if u.get("kind") == "swf_line" and (u.get("key") or "").strip().lower() in titles:
+                u["keep_src"] = True          # 表には出さず、原文のまま書き出す（除外すると行が消える）
+                u["dst"] = u["src"]
         per_file = Counter(u["merge_target"] for u in merged if u.get("merge_target"))
         before = {u["rel"] for u in units if u.get("kind") == "swf_line"}
         after = {u["rel"] for u in merged if u.get("kind") == "swf_line"}
@@ -5866,6 +6037,8 @@ class TranslationDialog(QtWidgets.QDialog):
             src = u.get("src") or ""
             if not (src.strip() and TOKEN_RE.sub("", src).strip()):
                 continue
+            if u.get("keep_src"):
+                continue                  # MCM の Mod 名など、原文のまま書き出す行
             if u.get("warn"):
                 u["excluded"] = True
                 tech_rows += 1

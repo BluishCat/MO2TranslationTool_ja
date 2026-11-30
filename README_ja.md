@@ -1,4 +1,4 @@
-# MO2 Translation Tool 日本語化・改造版（3.0.1-ja.11）
+# MO2 Translation Tool 日本語化・改造版（3.0.1-ja.12）
 
 Mod Organizer 2 の中で Mod を翻訳するプラグインです。LLM や機械翻訳を使います。
 [InfernoKgn さんの MO2 Translation Tool 3.0.1](https://www.nexusmods.com/skyrimspecialedition/mods/197796) をもとに、日本語 UI の追加、不具合の修正、機能の追加をしました。
@@ -42,6 +42,7 @@ Mod Organizer 2 の中で Mod を翻訳するプラグインです。LLM や機�
   - **辞書の固有名詞を LLM に用語として渡す**（初期設定はオン、「SST 辞書」メニューで切り替え）：辞書のうち短い名前（1〜4 語、各単語が大文字始まりの人名・地名・アイテム名など）が文中に出てきたら、その訳語を用語集として LLM に渡します。文全体が辞書と一致しない行でも、固有名詞の訳語が辞書と揃います。
     - 照合は大文字小文字を区別し、単語単位です。1 行あたり最大 15 語で、長い名前を優先します（"Iron Sword" があれば "Iron" は渡しません）。
     - 「用語集」タブの用語と重なる場合は、用語集が優先されます。
+- **MCM の Mod 名は訳さない**：MCM の一覧に出る Mod 名（タイトル）は英語のまま残します。MCM Helper の `config.json` の `displayName` と、Mod 名に使われる `$KEY`（esp のスクリプトプロパティ `ModName` や、.pex で `ModName` に代入している文字列から判定）が対象です。
 - **元の Mod フォルダに直接書き込む**：訳を元の Mod の中に追加します。
   - `_japanese.txt`、`_japanese.strings`、DSD 用の json は別名で追加します。同じ名前のファイル（作者の訳など）がすでにあれば上書きせず、その元ファイルは翻訳もしません。
   - MCM の `config.json` は、英語版を `config.json.bak_en` に退避してから上書きします。元に戻すときは、`.bak_en` を `config.json` にリネームしてください。
@@ -66,6 +67,8 @@ Mod Organizer 2 の中で Mod を翻訳するプラグインです。LLM や機�
 - **SKSE メニューの訳ファイル（初期設定はオフ）**：「SKSE メニュー（SKSE Menu Framework など）の訳ファイルも翻訳する」をオンにすると、メニューの文字列を独自の訳ファイルに持つ SKSE プラグインのうち、形式を確認したものだけを翻訳します。
   - 上書き型（ファイルが 1 つだけ）：SKSE Menu Framework 本体（`SKSEMenuFrameworkStrings.json`）、BFCO NG（`Language.json`）、MCM Memory（`Translation.json`）、dMenu（`translations.txt`）、Skyrim Party Sheet（`PartySheet_en.txt`）。値だけを訳し、キー、`%d` などの書式、アイコン用の文字、コメント、エンコーディング（BOM）はそのまま残します。「元の Mod フォルダに直接書き込む」では英語版を `<名前>.bak_en` に退避してから上書きします。
   - 言語ファイル型：`SKSE/Plugins/<Mod>/Translations/en.txt`・`english.txt`（Detailed MiniMap、Hotkey Atlas など）。`ja.txt`・`japanese.txt` を作り、既にあれば足りないキーだけ追記します（元のファイルは `.bak_ja` に退避）。
+  - Input Manager（`Viny Mods/Input Manager/Language.json`）も上書き型で訳します。ImGui の ID（`Delay##pcDelay` の `##` 以降）は訳さずに残します。
+  - ひな形型：NPC Preset Applier（`SKSE/Plugins/NPA/Translations/_template.json`）。英語の原文がキーになっているひな形から `Japanese.json` を作ります。既にあれば、訳が空のキーだけ訳して補います。
   - 上記以外の SKSE プラグインの訳ファイルや、DLL に直接書かれた文字列は対象外です。日本語を表示できるかは各 Mod（ImGui）のフォント設定によります。
 - **スクリプト（.pex）の表示用の文字列（実験的・初期設定はオフ）**：「スクリプト（.pex）の表示用の文字列も翻訳する」をオンにすると、Papyrus スクリプトに直接書かれた英語のうち、画面に出るものだけを翻訳します。
   - 対象：MCM の `AddToggleOption` / `AddTextOption` / `AddSliderOption` / `SetInfoText` / `ShowMessage` などと、`Debug.Notification` / `Debug.MessageBox` に渡される文字列です（`"Count: " + n` のような連結も含みます）。

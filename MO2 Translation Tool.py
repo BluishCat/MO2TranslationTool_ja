@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MO2 Translation Tool — v3.0.1-ja.10（日本語化・改造版）
+MO2 Translation Tool — v3.0.1-ja.11（日本語化・改造版）
 =====================================================
 
 Mod Organizer 2 用の Mod 翻訳プラグイン（LLM / 機械翻訳）。
@@ -294,8 +294,9 @@ def _pex_has_display_text(path, tgt="ja", src="en", max_size=8 * 1024 * 1024):
         return False
 
 
-def _translation_key_gaps(mod_path, tgt="ja", src="en"):
-    """Interface/Translations のルーズの英語訳ファイルのうち、翻訳先ファイルにキーが足りないもの → [(rel, 件数)]
+def _translation_key_gaps(mod_path, tgt="ja", src="en", mod_name=None):
+    """Interface/Translations のルーズの英語訳ファイルのうち、翻訳先ファイルにキーが足りない
+    （または値が英語のまま残っている）もの → [(rel, 件数)]
     （ゲームが読むのは Interface/Translations 直下だけなので、そこだけ見る）"""
     gaps = []
     iface = _find_file_ci(mod_path, "interface")
@@ -303,10 +304,13 @@ def _translation_key_gaps(mod_path, tgt="ja", src="en"):
     if not tdir or not os.path.isdir(tdir):
         return gaps
     rel_dir = os.path.relpath(tdir, mod_path).replace("\\", "/")
+    checked = _same_checked(mod_path, mod_name)
     for fn in os.listdir(tdir):
         if not fn.lower().endswith(".txt") or not is_source_lang_file(fn, src):
             continue
         gap_path, _t, missing = translation_gap(os.path.join(tdir, fn), tgt)
+        if gap_path and missing and os.path.normcase(os.path.normpath(os.path.relpath(gap_path, mod_path))) in checked:
+            gap_path, _t, missing = translation_gap(os.path.join(tdir, fn), tgt, include_same=False)
         if gap_path and missing:
             gaps.append((f"{rel_dir}/{fn}", len(missing)))
     return gaps
@@ -375,9 +379,9 @@ def compute_mod_status(mod_path, mod_name, tgt="ja", src="en", dsd_covered=froze
                 pex_todo = []
             if pex_todo:
                 return "todo", "スクリプトが未翻訳: " + ", ".join(pex_todo[:4]) + (" …" if len(pex_todo) > 4 else "")
-        gaps = _translation_key_gaps(mod_path, tgt, src)
+        gaps = _translation_key_gaps(mod_path, tgt, src, mod_name)
         if gaps:
-            return "todo", "訳ファイルのキー不足: " + ", ".join(f"{r}（{n}）" for r, n in gaps[:3]) + (" …" if len(gaps) > 3 else "")
+            return "todo", "訳ファイルの不足・英語のまま: " + ", ".join(f"{r}（{n}）" for r, n in gaps[:3]) + (" …" if len(gaps) > 3 else "")
         if include_skse_menu:
             written_n = {os.path.normcase(os.path.normpath(r)) for r in man["written"]}
             sk_todo, _sk_ja = skse_menu_status(mod_path, tgt, src, written_n)
@@ -411,7 +415,7 @@ def compute_mod_status(mod_path, mod_name, tgt="ja", src="en", dsd_covered=froze
                     if is_tr_txt:             # 対になる翻訳先ファイルがある → 足りないキーがあれば対象
                         gap_path, _t, missing = translation_gap(os.path.join(dp, fn), tgt)
                         if gap_path and missing:
-                            todo.append(f"{rel}（キー不足 {len(missing)}）")
+                            todo.append(f"{rel}（不足・英語のまま {len(missing)}）")
                 else:
                     todo.append(rel)
             elif low == "config.json" and rl.startswith("mcm/config/"):
@@ -538,7 +542,7 @@ def has_mixed_language(src, dst, target_lang):
 # Константы
 # ============================================================================
 APP_NAME = "MO2 Translation Tool"
-APP_VERSION = "3.0.1-ja.10"
+APP_VERSION = "3.0.1-ja.11"
 CONFIG_NAME = "MO2 Translation Tool.config.json"
 GLOSSARY_NAME = "MO2 Translation Tool.glossary.json"
 
@@ -3305,9 +3309,24 @@ def _find_file_ci(directory, name):
     return None
 
 
-def translation_gap(src_path, tgt_code, encoding="utf-8"):
+_IDENT_LIKE_RE = re.compile(r"^\S*(?:[a-z][A-Z]|[_\d])\S*$")
+
+
+def same_as_source(src_v, tgt_v, tgt_code, src_code="en"):
+    """翻訳先ファイルの値が英語の値のまま（英語版をコピーしただけの _japanese.txt 等）か。
+    翻訳先の文字（日本語ならかな/漢字）を判定できる言語だけ対象。識別子っぽい 1 語（SexLab, HDT_SMP）は除く。"""
+    if not src_v or tgt_v != src_v or _TARGET_SCRIPT_RE.get(tgt_code) is None:
+        return False
+    core = PLACEHOLDER_RE.sub("", src_v).strip()
+    if not re.search(r"[A-Za-z]{3,}", core) or _IDENT_LIKE_RE.match(core):
+        return False
+    return not already_in_target(tgt_v, tgt_code, src_code)
+
+
+def translation_gap(src_path, tgt_code, encoding="utf-8", include_same=True):
     """英語の訳ファイル src_path と、同じフォルダの翻訳先ファイルを比べる。
-    → (翻訳先ファイルのパス or None, 翻訳先の本文, 足りないキーの集合)
+    → (翻訳先ファイルのパス or None, 翻訳先の本文, 訳すべきキーの集合)
+    訳すべきキー = 翻訳先にないキー ＋（include_same なら）値が英語のまま残っているキー。
     翻訳先ファイルがなければ (None, None, None)。"""
     tgt_path = _find_file_ci(os.path.dirname(src_path), _localize_name(os.path.basename(src_path), tgt_code))
     if not tgt_path or os.path.normcase(tgt_path) == os.path.normcase(src_path):
@@ -3321,20 +3340,36 @@ def translation_gap(src_path, tgt_code, encoding="utf-8"):
         return None, None, None
     tgt_keys = translation_keys(tgt_text)
     missing = {k for k, v in src_keys.items() if v and k not in tgt_keys}
+    if include_same:
+        missing |= {k for k, v in src_keys.items()
+                    if k in tgt_keys and same_as_source(v, tgt_keys[k], tgt_code)}
     return tgt_path, tgt_text, missing
 
 
-def apply_translation_merge(units, mod_path, tgt_code, encoding="utf-8"):
+def _same_checked(mod_path, mod_name=None):
+    """記録ファイルの same_checked（英語のまま残った値を一度訳しに出した翻訳先 txt の rel、normcase）"""
+    try:
+        with open(find_manifest(mod_path, mod_name), encoding="utf-8") as f:
+            return {os.path.normcase(os.path.normpath(r)) for r in json.load(f).get("same_checked", [])}
+    except Exception:
+        return set()
+
+
+def apply_translation_merge(units, mod_path, tgt_code, encoding="utf-8", mod_name=None):
     """1 Mod 分のユニットのうち、ルーズの英語訳ファイル（swf_line）で翻訳先ファイルが既にあるものは
-    足りないキーだけ残し、merge_base（既存の翻訳先の本文）を付ける。→ 新しいリスト"""
+    足りないキー（と英語のまま残っているキー）だけ残し、merge_base（既存の翻訳先の本文）を付ける。→ 新しいリスト"""
     out, cache = [], {}
+    checked = _same_checked(mod_path, mod_name)
     for u in units:
         rel = u.get("rel") or ""
         if u.get("kind") != "swf_line" or "//" in rel:
             out.append(u)
             continue
         if rel not in cache:
-            cache[rel] = translation_gap(os.path.join(mod_path, rel), tgt_code, encoding)
+            g = translation_gap(os.path.join(mod_path, rel), tgt_code, encoding)
+            if g[0] and os.path.normcase(os.path.normpath(os.path.relpath(g[0], mod_path))) in checked:
+                g = translation_gap(os.path.join(mod_path, rel), tgt_code, encoding, include_same=False)
+            cache[rel] = g
         tgt_path, tgt_text, missing = cache[rel]
         if tgt_path is None:
             out.append(u)
@@ -3347,12 +3382,34 @@ def apply_translation_merge(units, mod_path, tgt_code, encoding="utf-8"):
     return out
 
 
-def merged_translation_body(base_text, new_lines, nl="\r\n"):
-    """既存の翻訳先ファイルの本文に新しい行を追記する（既存の行はそのまま）。"""
+def merged_translation_body(base_text, new_lines, nl="\r\n", replace_keys=False):
+    """既存の翻訳先ファイルの本文に新しい行を追記する（既存の行はそのまま）。
+    replace_keys なら、同じキー（$KEY、大文字小文字を区別しない）の既存行はその場で置き換える。"""
     lines = base_text.splitlines()
     while lines and not lines[-1].strip():
         lines.pop()
-    return nl.join(lines + list(new_lines))
+    new_lines = list(new_lines)
+    if replace_keys:
+        def _key(ln):
+            s = ln.strip()
+            if not s.startswith("$"):
+                return None
+            sep = "\t" if "\t" in s else ("=" if "=" in s else None)
+            return (s.partition(sep)[0] if sep else s).strip().lower()
+        idx = {}
+        for i, ln in enumerate(lines):
+            k = _key(ln)
+            if k is not None:
+                idx.setdefault(k, i)
+        rest = []
+        for ln in new_lines:
+            k = _key(ln)
+            if k in idx:
+                lines[idx[k]] = ln
+            else:
+                rest.append(ln)
+        new_lines = rest
+    return nl.join(lines + new_lines)
 
 
 def load_swf_txt(path, encoding="utf-8"):
@@ -5732,7 +5789,7 @@ class TranslationDialog(QtWidgets.QDialog):
         """翻訳先の訳ファイルが既にある英語の訳ファイルは、足りないキーだけを翻訳対象に残す（ワーカーから呼ぶ）。"""
         tgt = (getattr(self, "_scan_opts", None) or {}).get("tgt", "ja")
         try:
-            merged = apply_translation_merge(units, mod["path"], tgt, encoding)
+            merged = apply_translation_merge(units, mod["path"], tgt, encoding, mod.get("name"))
         except Exception as e:
             self.q.put(("log", "warn", f"[{mod['name']}] merge: {e}"))
             return units
@@ -5746,7 +5803,7 @@ class TranslationDialog(QtWidgets.QDialog):
         for tgt_rel, n in per_file.items():
             self.q.put(("log", "info", _tx(
                 f"[{mod['name']}] {tgt_rel}: не хватает {n} ключей — будут добавлены",
-                f"[{mod['name']}] {tgt_rel}: 足りないキー {n} 件だけを翻訳して追記します")))
+                f"[{mod['name']}] {tgt_rel}: 足りないキー・英語のままのキー {n} 件だけを翻訳して反映します")))
         return merged
 
     def _inplace_blocked_rels(self):
@@ -6879,10 +6936,15 @@ class TranslationDialog(QtWidgets.QDialog):
                     nl = "\r\n" if is_scaleform else "\n"
                     merge_base = u0.get("merge_base") if kind == "swf_line" else None
                     if merge_base is not None:
-                        # 既存の翻訳先ファイルに、足りなかったキーの訳を追記する
+                        # 既存の翻訳先ファイルに、足りなかったキーの訳を追記し、英語のまま残っていた行は置き換える
                         out_rel = os.path.normpath(u0.get("merge_target") or out_rel)
                         body = merged_translation_body(
-                            merge_base, (f"{u['key']}\t{u['dst'] or u['src']}" for u in us), nl)
+                            merge_base, (f"{u['key']}\t{u['dst'] or u['src']}" for u in us), nl,
+                            replace_keys=True)
+                        if inplace:
+                            sc = manifest.setdefault("same_checked", [])
+                            if out_rel.replace("\\", "/") not in sc:
+                                sc.append(out_rel.replace("\\", "/"))
                     elif kind == "swf_line":
                         body = nl.join(f"{u['key']}\t{u['dst'] or u['src']}" for u in us)
                     else:
